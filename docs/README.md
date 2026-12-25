@@ -7,7 +7,7 @@ Start with [installation](INSTALL.md), run `symphony-xts-cli --demo`, then follo
 3. [Screen-by-screen walkthrough](SCREENS.md)
 4. [Command reference](COMMANDS.md)
 5. [Five-minute demonstration](DEMO.md)
-6. [Kite research, transcript mapping and roadmap](RESEARCH.md)
+6. [Product roadmap](RESEARCH.md)
 7. [API contracts and architecture](ARCHITECTURE.md)
 8. [Troubleshooting](TROUBLESHOOTING.md)
 
