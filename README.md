@@ -8,7 +8,9 @@ Read account snapshots, inspect your portfolio and order books, export broker da
 
 Move between an interactive workspace and scriptable commands, inspect account snapshots, and turn broker responses into structured data for your own tools. **Version 0.1.0** focuses on read-only account access, transparent data provenance and offline exploration. [Explore the product roadmap](docs/RESEARCH.md).
 
-![Actual terminal workspace running synthetic demo data](docs/screenshots/overview.svg)
+![Actual broker-sourced instrument search](docs/screenshots/broker/markets.svg)
+
+Broker-sourced market search captured on 25 December 2026. This is a response snapshot; exchange freshness remains unverified. [Connection validation](docs/VALIDATION.md).
 
 ## Try it in two minutes
 
