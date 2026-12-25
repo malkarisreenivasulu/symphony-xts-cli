@@ -1,12 +1,55 @@
-# Broker configuration
+# Connect Symphony XTS CLI
 
-## Choose the right API
+[Start here](START_HERE.md) · [Session types and renewal](SESSIONS.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
-This project speaks Symphony XTS. Jainam is one possible broker deployment; generic Symphony API examples are not your production server. Interactive and Marketdata services use separate URLs, sessions and entitlements. Some brokers use apimarketdata, others apibinarymarketdata. Supply the exact full prefix issued by your broker. A dealer account may need XTS_CLIENT_ID; an investor account normally omits it.
+## 1. Bring the right session
 
-## Required and optional variables
+Interactive and Marketdata are separate XTS services. Use the complete URLs and matching tokens issued by your broker. One successful service does not validate the other. The Symphony developer host is documentation/sample infrastructure, not an assumed production destination.
 
-`.env.example` documents names with empty credentials. The CLI reads environment variables only and **does not automatically load `.env` files**. This avoids accidentally importing existing KuberaOS or cron credentials. Do not paste real values into commands that are saved in shell history.
+If you have only app credentials, begin with [sessions](SESSIONS.md). This release consumes current sessions; the public CLI and helper do not log in, refresh, revoke or persist them.
+
+## 2. Choose the simple session-entry helper
+
+From the repository folder, activate `.venv`, then run:
+
+```bash
+python scripts/session.py --scope interactive -- --json profile
+```
+
+The helper prompts for missing values and hides the token while you type. Supply values exactly as issued by the broker; do not add Python quotes around them. Existing environment values are reused.
+
+**Success:** JSON contains `source: broker`. **Failure:** the error goes to stderr, and the process returns a nonzero exit code. Stop at a rejected session and follow [recovery](SESSIONS.md#when-a-session-is-rejected).
+
+To inspect the helper itself:
+
+```bash
+python scripts/session.py --help
+```
+
+### Run a different command in the same pattern
+
+```bash
+python scripts/session.py --scope interactive -- --json holdings
+python scripts/session.py --scope interactive -- --format csv positions
+```
+
+The first `--` separates helper options from CLI arguments. CLI global flags (`--json`, `--format`, `--demo`) go before the CLI subcommand. Token prompts apply to this one process; the next shell command does not inherit them. Use the helper with each command, or open its workspace and stay in that process.
+
+### Open the workspace
+
+```bash
+python scripts/session.py
+```
+
+By default this asks for both services. Choose --scope interactive or --scope marketdata to enter only one service. An action for a missing service produces a configuration error; it never switches to demo.
+
+### Windows without activation
+
+Use `.venv\Scripts\python.exe scripts/session.py` with the same arguments. Tokens are hidden by the helper on Windows as well.
+
+## 3. Environment variable reference
+
+The application reads environment variables only. **Neither the CLI nor scripts/session.py automatically loads `.env` or `.env.example`.** The example file documents names; copying or editing it does not activate a session.
 
 ```dotenv
 # Full broker-issued URLs INCLUDING their service prefix; no guessed production host.
@@ -19,40 +62,44 @@ XTS_MARKETDATA_TOKEN=
 XTS_CLIENT_ID=
 ```
 
-To enter an existing session without echoing it, run this small launcher from an installed environment:
+Use your own session manager to provision secrets for unattended read-only commands. Do not paste tokens directly into commands saved in shell history.
 
-```python
-import getpass
-import os
-from symphony_xts_cli.cli import main
+XTS_CLIENT_ID is optional for normal investor accounts. Set it only when your broker/account type requires it. The helper can ask for it with --dealer, for example python scripts/session.py --scope interactive --dealer -- --json profile. Do not use it to switch to another account implicitly.
 
-os.environ["XTS_INTERACTIVE_URL"] = input("Interactive service URL: ").strip()
-os.environ["XTS_MARKETDATA_URL"] = input("Marketdata service URL: ").strip()
-os.environ["XTS_INTERACTIVE_TOKEN"] = getpass.getpass("Interactive token: ")
-os.environ["XTS_MARKETDATA_TOKEN"] = getpass.getpass("Marketdata token: ")
-raise SystemExit(main([]))
+## 4. Verify configuration versus access
+
+```bash
+symphony-xts-cli doctor
 ```
 
-The values exist only in that process and its children. For scripted shell usage, provision environment variables through your own local session manager. Never share a real session in an issue or screenshot.
+This checks the **parent terminal's** variable presence without contacting the broker. If you entered tokens only through the helper, a later direct `doctor` can still report them missing; that is expected.
 
-## Session provisioning
+```bash
+python scripts/session.py --scope both -- doctor
+```
 
-Use your broker’s approved XTS login/SSO flow outside this CLI. Retail SSO and direct app-key login are different deployment choices; this release deliberately does not assume one. Interactive and marketdata tokens must each match their issued service. Check the broker’s session-expiry policy and renew externally. This CLI does not revoke, refresh or persist sessions.
+This checks presence within the helper process. Even a successful doctor result says `network_checked: false` and `session_validity: not_checked`. A read such as profile or search is the access check.
 
-## Verify in order
+The full doctor check expects both URLs and both tokens. With only Marketdata configured it may report configuration_ready: false while search/quote still work. With only Interactive configured, account reads may work while market-data commands fail.
 
-1. Run `symphony-xts-cli --demo doctor` to verify installation without a broker.
-2. Set the environment variables for your own approved account.
-3. Run `symphony-xts-cli doctor`. It checks presence, not validity, expiry, URL reachability or permissions.
-4. Run `symphony-xts-cli --json profile` to test a single read-only account endpoint.
-5. Resolve an instrument with search, then request a quote using its exact numeric exchange and ID.
+## 5. Marketdata service setup
 
-Only commands that need a specific service require its variables; for example, XTS account reads can work without a marketdata token even if the full doctor check is incomplete.
+Run:
 
-## Local contract search
+```bash
+python scripts/session.py --scope marketdata -- --json search RELIANCE
+```
 
-XTS search uses the remote /search/instruments endpoint. No local master download is required.
+Copy the exact broker segment and instrument ID from the search result, then use them for a quote:
 
-## Transport behavior
+```bash
+python scripts/session.py --scope marketdata -- --json quote --exchange 1 --instrument 2885
+```
 
-HTTPS certificate verification remains enabled. URLs with embedded credentials or fragments are rejected. Redirects are not followed. Requests have a 15-second timeout and are not automatically retried. Environment proxy settings are ignored to avoid unintentionally routing broker tokens through a proxy; enterprise proxy support is not implemented. No network request runs on TUI startup, doctor, capabilities, demo or order-preview.
+The numbers are a request-shape example, not a promise about today's contract. Verify them against your own current search response. XTS uses numeric segments such as 1=NSECM and 2=NSEFO. Search is broad and can return many contracts; check series, expiry and lot size.
+
+## 6. Connection behavior
+
+HTTPS certificate verification stays enabled. Redirects are rejected, and no automatic HTTP retries are made. The request timeout is 15 seconds. Environment proxy settings are ignored; a managed proxy network may need broker/network support rather than a session change.
+
+No network request runs on standalone workspace startup, doctor, capabilities, demo or order-preview. Explicitly selecting a broker action makes a request. Private machine launchers can behave differently; they are not a dependency of these standalone projects.
